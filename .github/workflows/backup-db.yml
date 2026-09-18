@@ -1,0 +1,72 @@
+name: DB Backup
+
+on:
+  schedule:
+    # 04:00 KST(=19:00 UTC 전날) 매일 실행
+    - cron: "0 19 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: backup-db
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    name: Backup MySQL dump from OCI
+    runs-on: ubuntu-latest
+    environment: production
+
+    env:
+      OCI_HOST: ${{ secrets.OCI_HOST }}
+      OCI_USER: ${{ secrets.OCI_USER }}
+      OCI_APP_DIR: ${{ secrets.OCI_APP_DIR }}
+      OCI_SSH_PRIVATE_KEY: ${{ secrets.OCI_SSH_PRIVATE_KEY }}
+      BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+
+    steps:
+      - name: Validate backup secrets
+        run: |
+          test -n "$OCI_HOST"
+          test -n "$OCI_USER"
+          test -n "$OCI_APP_DIR"
+          test -n "$OCI_SSH_PRIVATE_KEY"
+          test -n "$BACKUP_ENCRYPTION_PASSPHRASE"
+
+      - name: Prepare SSH
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$OCI_SSH_PRIVATE_KEY" > ~/.ssh/oci.key
+          chmod 600 ~/.ssh/oci.key
+          ssh-keyscan -H "$OCI_HOST" >> ~/.ssh/known_hosts
+
+      - name: Set backup timestamp
+        id: meta
+        run: echo "ts=$(TZ='Asia/Seoul' date +%Y%m%d-%H%M%S)" >> "$GITHUB_OUTPUT"
+
+      - name: Fetch latest dump from server
+        run: |
+          set -euo pipefail
+          scp -i ~/.ssh/oci.key \
+            "$OCI_USER@$OCI_HOST:$OCI_APP_DIR/data/db/backups/latest.sql" \
+            ./backup-raw.sql
+          test -s ./backup-raw.sql
+
+      - name: Encrypt dump
+        run: |
+          set -euo pipefail
+          openssl enc -aes-256-cbc -pbkdf2 -salt \
+            -in ./backup-raw.sql \
+            -out "comfortable_ledger-${{ steps.meta.outputs.ts }}.sql.enc" \
+            -pass "pass:$BACKUP_ENCRYPTION_PASSPHRASE"
+          rm -f ./backup-raw.sql
+
+      - name: Upload encrypted backup artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: db-backup-${{ steps.meta.outputs.ts }}
+          path: comfortable_ledger-${{ steps.meta.outputs.ts }}.sql.enc
+          retention-days: 30
+          if-no-files-found: error

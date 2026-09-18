@@ -60,6 +60,7 @@ GitHub Repository Secrets:
 | `OCI_USER` | SSH 사용자. Ubuntu 이미지 기준 `ubuntu` |
 | `OCI_SSH_PRIVATE_KEY` | SSH private key 전체 내용 |
 | `OCI_APP_DIR` | 서버 앱 경로. 예: `/opt/comfortable-ledger/app` |
+| `BACKUP_ENCRYPTION_PASSPHRASE` | DB 백업 파일 암호화 비밀번호. `.github/workflows/backup-db.yml`에서 사용 |
 
 OCI 서버 최초 준비 예시:
 
@@ -99,6 +100,36 @@ powershell -ExecutionPolicy Bypass -File .\scripts\oci-deploy-readiness.ps1 `
 - workflow, compose, `.env.example`, `data` 디렉터리 존재
 - GHCR 이미지 설정과 workflow의 수동 실행/secret 검증/health check
 - SSH 접속, 서버 git/docker/docker compose, 앱 경로, `.env`, `data`, git repository 존재
+
+## DB 백업 (오프사이트)
+
+`docker compose`의 `mysql-backup` 컨테이너가 서버 로컬 디스크(`data/db/backups/latest.sql`)에 5분 간격으로 백업하지만, 서버 자체 장애 시 함께 소실됩니다. `.github/workflows/backup-db.yml`이 이 로컬 백업을 서버 밖으로 반출합니다.
+
+동작:
+
+- 매일 04:00 KST 자동 실행(`schedule`) 또는 수동 실행(`workflow_dispatch`)
+- SSH로 OCI 서버에서 `data/db/backups/latest.sql`을 가져옴
+- `BACKUP_ENCRYPTION_PASSPHRASE`로 AES-256 암호화(`openssl enc -aes-256-cbc -pbkdf2`) 후 원본 평문 삭제
+- 암호화된 파일을 GitHub Actions Artifact로 업로드, 30일 보관
+
+준비:
+
+- 저장소 Secrets에 `BACKUP_ENCRYPTION_PASSPHRASE` 등록 (배포용 Secrets와 별개로 새로 추가해야 함)
+- 나머지 `OCI_HOST`, `OCI_USER`, `OCI_APP_DIR`, `OCI_SSH_PRIVATE_KEY`는 배포 workflow와 공유
+
+복원:
+
+```bash
+# Actions 실행 결과에서 db-backup-<timestamp> 아티팩트 다운로드 후
+openssl enc -d -aes-256-cbc -pbkdf2 \
+  -in comfortable_ledger-<timestamp>.sql.enc \
+  -out restore.sql \
+  -pass pass:<BACKUP_ENCRYPTION_PASSPHRASE 값>
+
+# 복원 대상 MySQL 컨테이너에 주입
+docker compose exec -T mysql \
+  mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" < restore.sql
+```
 
 초기 데이터 주입 이력 확인:
 
