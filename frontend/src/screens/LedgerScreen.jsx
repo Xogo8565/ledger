@@ -114,7 +114,12 @@ export function LedgerScreen({
   const summary = data.summary || {};
   const sourceTransactions = searchTransactions || data.transactions || [];
   const filteredTransactions = useMemo(() => filterTransactions(sourceTransactions, filters), [sourceTransactions, filters]);
-  const filteredSummary = useMemo(() => summarizeTransactions(filteredTransactions), [filteredTransactions]);
+  const filteredSummary = useMemo(
+    () => hasLedgerFilters(filters) && searchResult?.summary
+      ? searchResult.summary
+      : summarizeTransactions(filteredTransactions),
+    [filters, searchResult, filteredTransactions]
+  );
   const filterCategories = data.categories.filter((category) => filters.type === 'ALL' || category.type === filters.type);
   const hasActiveFilter = hasLedgerFilters(filters);
   const summaryScope = hasActiveFilter ? filteredPeriodLabel(filters, month) : monthLabel(month);

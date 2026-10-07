@@ -10,7 +10,7 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface TransactionRepository extends JpaRepository<TransactionRecord, Long>, JpaSpecificationExecutor<TransactionRecord> {
+public interface TransactionRepository extends JpaRepository<TransactionRecord, Long>, JpaSpecificationExecutor<TransactionRecord>, TransactionRepositoryCustom {
     List<TransactionRecord> findByHouseholdIdAndTransactionDateBetweenOrderByTransactionDateDescIdDesc(
             Long householdId,
             LocalDate start,

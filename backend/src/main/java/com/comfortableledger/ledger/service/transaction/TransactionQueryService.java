@@ -2,12 +2,15 @@ package com.comfortableledger.ledger.service.transaction;
 
 import com.comfortableledger.ledger.domain.Household;
 import com.comfortableledger.ledger.domain.TransactionRecord;
+import com.comfortableledger.ledger.domain.TransactionType;
 import com.comfortableledger.ledger.repository.HouseholdRepository;
 import com.comfortableledger.ledger.repository.TransactionRepository;
 import com.comfortableledger.ledger.dto.TransactionDtos.TransactionDto;
 import com.comfortableledger.ledger.dto.TransactionDtos.TransactionSearchResultDto;
+import com.comfortableledger.ledger.dto.TransactionDtos.TransactionSearchSummaryDto;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
@@ -58,13 +61,18 @@ public class TransactionQueryService {
         List<TransactionDto> items = page.getContent().stream()
                 .map(TransactionDto::from)
                 .toList();
+        var amounts = transactionRepository.sumAmounts(specification);
         return new TransactionSearchResultDto(
                 items,
                 page.getNumber(),
                 page.getSize(),
                 page.getTotalElements(),
                 page.getTotalPages(),
-                criteria.sort().name()
+                criteria.sort().name(),
+                new TransactionSearchSummaryDto(
+                        amounts.getOrDefault(TransactionType.INCOME, BigDecimal.ZERO),
+                        amounts.getOrDefault(TransactionType.EXPENSE, BigDecimal.ZERO),
+                        amounts.getOrDefault(TransactionType.TRANSFER, BigDecimal.ZERO))
         );
     }
 

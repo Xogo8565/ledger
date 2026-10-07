@@ -69,7 +69,15 @@ public final class TransactionDtos {
             int size,
             long totalElements,
             int totalPages,
-            String sort
+            String sort,
+            TransactionSearchSummaryDto summary
+    ) {
+    }
+
+    public record TransactionSearchSummaryDto(
+            BigDecimal income,
+            BigDecimal expense,
+            BigDecimal transfer
     ) {
     }
 
